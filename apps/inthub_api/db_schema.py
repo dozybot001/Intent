@@ -1,7 +1,9 @@
 """The database's tables: what each migration creates, and the columns a current schema must have."""
 import hashlib
 
-LATEST_SCHEMA_VERSION = 11
+LATEST_SCHEMA_VERSION = 12
+_IDEMPOTENCY_SCHEMA_NAME = "idempotency-keys"
+_IDEMPOTENCY_SCHEMA_CHECKSUM = hashlib.sha256(b"0012:idempotency-keys").hexdigest()
 _ISSUER_CLEANUP_SCHEMA_NAME = "tenonai-identity-issuer-cleanup"
 _ISSUER_CLEANUP_SCHEMA_CHECKSUM = hashlib.sha256(b"0011:previous-issuer-identities-removed").hexdigest()
 _ISSUER_SCHEMA_NAME = "tenonai-identity-issuer"
@@ -143,6 +145,7 @@ _EXPECTED_SCHEMA_COLUMNS.update({
     "team_members": {"team_id", "account_id", "role", "joined_at"},
     "team_invites": {"id", "team_id", "token_hash", "role", "created_by", "created_at", "expires_at"},
     "device_logins": {"id", "device_hash", "user_hash", "name", "created_at", "expires_at", "account_id", "decided_at"},
+    "idempotency_keys": {"owner", "idempotency_key", "request_sha256", "response_json", "expires_at", "account_id"},
 })
 
 

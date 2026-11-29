@@ -233,8 +233,9 @@ class HttpBase:
         content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
         if length and require_json and content_type != "application/json":
             raise APIError("UNSUPPORTED_MEDIA_TYPE", "Request bodies must be application/json.", status=415)
+        self._body = self.rfile.read(length) if length else b""
         try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8") if length else "{}")
+            payload = json.loads(self._body.decode("utf-8") if length else "{}")
         except (UnicodeDecodeError, json.JSONDecodeError, RecursionError) as exc:
             raise APIError(
                 "INVALID_INPUT",

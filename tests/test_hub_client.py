@@ -448,3 +448,21 @@ def test_a_rate_limit_reports_how_long_to_wait(monkeypatch, capsys, headers, sen
     assert failure["code"] == "RATE_LIMITED" and len(calls) == sent
     assert failure["details"].get("retry_after") == expected
     assert failure.get("suggested_fix") == ("Wait 42 seconds, then run the command again." if expected else None)
+
+
+def test_every_attempt_of_a_write_carries_the_same_idempotency_key(monkeypatch):
+    keys = []
+
+    def open_request(request, timeout):
+        keys.append(request.get_header("Idempotency-key"))
+        if len(keys) == 1:
+            raise HTTPError(request.full_url, 503, "Unavailable", {}, io.BytesIO(b""))
+        return FakeResponse(b'{"ok":true,"result":{}}')
+
+    monkeypatch.setattr(client, "_open_request", open_request)
+    client.http_json("POST", "https://inthub.example/api/v3/refs", {"ref": "main"})
+    client.http_json("POST", "https://inthub.example/api/v3/refs", {"ref": "main"})
+    client.http_json("GET", "https://inthub.example/api/v3/refs")
+    first, again, next_call, read = keys
+    # The lost reply's retry is the same request; running the command again is a new one.
+    assert first == again and len(first) == 32 and next_call not in (None, first) and read is None

@@ -5,6 +5,7 @@ from intent_cli.store import StorageSecurityError, validate_object_id
 
 from apps.inthub_api.common import APIError
 from apps.inthub_api.history import link_history, push_history, read_history
+from apps.inthub_api.idempotency import fingerprint, once, read_key
 from apps.inthub_api.limits import account_usage
 from apps.inthub_api.repository import fetch_blobs, read_refs, update_ref, upload_blobs
 from apps.inthub_api.projects import delete_project, export_project, rename_project, set_visibility, transfer_project
@@ -12,6 +13,14 @@ from apps.inthub_api.queries import SNAP_PAGE_MAX, get_decision_detail, get_inte
 from apps.inthub_api.revisions import project_revisions, revision_detail
 from apps.inthub_api.teams import list_teams, preview_invite, team_detail
 from apps.inthub_api.http_common import AUTH_BODY_LIMIT, REVISION_PAGE_MAX, _json_success, _query_int
+
+# The writes a CLI may send twice when a reply is lost, each with its body limit where the request is small.
+SYNC_WRITES = {
+    "/api/v2/link": (lambda db_path, payload, account_id: link_history(db_path, payload.get("project_name"), account_id), AUTH_BODY_LIMIT),
+    "/api/v2/history": (push_history, None),
+    "/api/v3/upload": (upload_blobs, None),
+    "/api/v3/refs": (update_ref, AUTH_BODY_LIMIT),
+}
 
 
 class HttpRoutes:
@@ -45,24 +54,20 @@ class HttpRoutes:
 
     def _route_post(self, path, account_id=None):
         # Match the route before reading any body.
-        if path == "/api/v2/link":
-            payload = self._read_json_body(limit=AUTH_BODY_LIMIT)
-            self._send_json(200, _json_success(link_history(self.hub.db_path, payload.get("project_name"), account_id)))
-            return
-        if path == "/api/v2/history":
-            self._send_json(200, _json_success(push_history(self.hub.db_path, self._read_json_body(), account_id)))
-            return
-        if path == "/api/v3/upload":
-            self._send_json(200, _json_success(upload_blobs(self.hub.db_path, self._read_json_body(), account_id)))
-            return
         if path == "/api/v3/fetch":
             self._send_json(200, _json_success(fetch_blobs(self.hub.db_path, self._read_json_body(), account_id)), compact=True)
             return
-        if path == "/api/v3/refs":
-            payload = self._read_json_body(limit=AUTH_BODY_LIMIT)
-            self._send_json(200, _json_success(update_ref(self.hub.db_path, payload, account_id)))
-            return
-        raise APIError("OBJECT_NOT_FOUND", f"Endpoint {path} not found.", status=404)
+        if path not in SYNC_WRITES:
+            raise APIError("OBJECT_NOT_FOUND", f"Endpoint {path} not found.", status=404)
+        write, limit = SYNC_WRITES[path]
+        payload = self._read_json_body(limit=limit)
+        key = read_key(self.headers)
+        if key is None:
+            result, repeated = write(self.hub.db_path, payload, account_id), False
+        else:
+            result, repeated = once(self.hub.db_path, account_id, key, fingerprint(path, self._body),
+                                    lambda: write(self.hub.db_path, payload, account_id))
+        self._send_json(200, _json_success(result), {"Idempotent-Replayed": "true"} if repeated else None)
 
     def _route_get(self, path, query, account_id=None):
         if path == "/api/v3/refs":

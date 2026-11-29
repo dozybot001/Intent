@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from apps.inthub_api.db_connection import DatabaseConnection
 from apps.inthub_api.db_schema import _create_postgresql_public_profiles_schema, _create_postgresql_schema, _create_sqlite_public_profiles_schema, _create_sqlite_schema, _create_tenon_schema
-from apps.inthub_api.db_schema import _ISSUER_CLEANUP_SCHEMA_CHECKSUM, _ISSUER_CLEANUP_SCHEMA_NAME, _ISSUER_SCHEMA_CHECKSUM, _ISSUER_SCHEMA_NAME
+from apps.inthub_api.db_schema import _IDEMPOTENCY_SCHEMA_CHECKSUM, _IDEMPOTENCY_SCHEMA_NAME, _ISSUER_CLEANUP_SCHEMA_CHECKSUM, _ISSUER_CLEANUP_SCHEMA_NAME, _ISSUER_SCHEMA_CHECKSUM, _ISSUER_SCHEMA_NAME
 from apps.inthub_api.db_schema import LATEST_SCHEMA_VERSION, _REPOSITORY_SCHEMA_CHECKSUM, _REPOSITORY_SCHEMA_NAME, _DELETION_SCHEMA_CHECKSUM, _DELETION_SCHEMA_NAME, _EXPECTED_SCHEMA_COLUMNS, _EXPECTED_SCHEMA_COLUMNS_V1, _EXPECTED_SCHEMA_COLUMNS_V2, _EXPECTED_SCHEMA_COLUMNS_V3, _HISTORY_SCHEMA_CHECKSUM, _HISTORY_SCHEMA_NAME, _HOSTED_SCHEMA_CHECKSUM, _HOSTED_SCHEMA_NAME, _IDENTITY_COLUMNS, _IDENTITY_SCHEMA_CHECKSUM, _IDENTITY_SCHEMA_NAME, _INITIAL_SCHEMA_CHECKSUM, _INITIAL_SCHEMA_NAME, _PUBLIC_PROFILES_SCHEMA_CHECKSUM, _PUBLIC_PROFILES_SCHEMA_NAME, _TEAMS_SCHEMA_CHECKSUM, _TEAMS_SCHEMA_NAME, _TENON_SCHEMA_CHECKSUM, _TENON_SCHEMA_NAME
 
 
@@ -118,6 +118,8 @@ def _validate_migration_ledger(rows):
         10: {"name": _ISSUER_SCHEMA_NAME, "checksum": _ISSUER_SCHEMA_CHECKSUM,
              "backward_compatible": 1},
         11: {"name": _ISSUER_CLEANUP_SCHEMA_NAME, "checksum": _ISSUER_CLEANUP_SCHEMA_CHECKSUM,
+             "backward_compatible": 1},
+        12: {"name": _IDEMPOTENCY_SCHEMA_NAME, "checksum": _IDEMPOTENCY_SCHEMA_CHECKSUM,
              "backward_compatible": 1},
     }
     observed_versions = set()
@@ -335,6 +337,20 @@ def migrate_db(conn, *, require_backward_compatible=True):
                 (version, name, checksum, backward_compatible, applied_at)
                 VALUES (?, ?, ?, ?, ?)""",
                 (version, name, checksum, 1, datetime.now(timezone.utc).isoformat()))
+
+    if 12 not in applied_versions:
+        # Additive: after a rollback the table sits unused and a repeated write runs again, as it did before.
+        # owner is the account, or empty on a hub without accounts, where account_id stays NULL.
+        conn.execute("""CREATE TABLE IF NOT EXISTS idempotency_keys (
+            owner TEXT NOT NULL, idempotency_key TEXT NOT NULL, request_sha256 TEXT NOT NULL,
+            response_json TEXT NOT NULL, expires_at TEXT NOT NULL,
+            account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
+            PRIMARY KEY (owner, idempotency_key))""")
+        conn.execute("""INSERT INTO schema_migrations
+            (version, name, checksum, backward_compatible, applied_at)
+            VALUES (?, ?, ?, ?, ?)""",
+            (12, _IDEMPOTENCY_SCHEMA_NAME, _IDEMPOTENCY_SCHEMA_CHECKSUM, 1,
+             datetime.now(timezone.utc).isoformat()))
 
     rows = _migration_rows(conn)
     _validate_migration_ledger(rows)

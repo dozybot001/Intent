@@ -8,6 +8,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 from intent_cli import __version__
 from intent_cli.hub.credentials import OFFICIAL_INTHUB_API_BASE_URL
@@ -191,6 +192,9 @@ def http_json(
         timeout += len(data) / SLOWEST_UPLOAD_BYTES_PER_SECOND
     if token:
         headers["Authorization"] = f"Bearer {token}"
+    if method == "POST":
+        # Every attempt of this call carries the same key, so a write whose reply was lost is not run twice.
+        headers["Idempotency-Key"] = uuid.uuid4().hex
 
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     body = None

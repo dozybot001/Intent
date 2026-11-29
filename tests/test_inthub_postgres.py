@@ -305,3 +305,31 @@ def test_postgresql_keeps_the_revision_graph_beside_protocol_2():
     fetched = fetch_blobs(POSTGRES_URL, {"project_id": pid, "want": [tip], "have": []}, account["id"])
     assert {blob["digest"] for blob in fetched["blobs"]} >= {tip, version}
     assert delete_project(POSTGRES_URL, pid, subject, account["id"]) == {"deleted": True, "id": pid}
+
+
+@pytest.mark.skipif(not POSTGRES_URL, reason="INTHUB_TEST_POSTGRES_URL is not configured")
+def test_postgresql_remembers_a_keyed_write_and_keeps_only_the_newest(monkeypatch):
+    from apps.inthub_api import idempotency
+
+    subject = "keys-" + os.urandom(6).hex()
+    owner = account_for_identity(POSTGRES_URL, {"sub": subject, "name": "Ana", "email": f"{subject}@example.com",
+                                                "platform_role": "user", "expires_at": time.time() + 60})["id"]
+    runs = []
+
+    def write():
+        runs.append(1)
+        return {"run": len(runs)}
+
+    assert idempotency.once(POSTGRES_URL, owner, "k", "sha", write) == ({"run": 1}, False)
+    assert idempotency.once(POSTGRES_URL, owner, "k", "sha", write) == ({"run": 1}, True)
+    with pytest.raises(APIError) as refused:
+        idempotency.once(POSTGRES_URL, owner, "k", "another request", write)
+    assert refused.value.code == "IDEMPOTENCY_KEY_REUSED"
+    monkeypatch.setattr(idempotency, "KEYS_PER_OWNER", 2)
+    for key in ("k2", "k3"):
+        idempotency.once(POSTGRES_URL, owner, key, "sha", write)
+    kept = "SELECT idempotency_key FROM idempotency_keys WHERE owner = ? ORDER BY idempotency_key"
+    with connect(POSTGRES_URL) as conn:
+        assert [row["idempotency_key"] for row in conn.execute(kept, (owner,))] == ["k2", "k3"]
+        conn.execute("DELETE FROM accounts WHERE id = ?", (owner,))
+        assert conn.execute(kept, (owner,)).fetchall() == []
