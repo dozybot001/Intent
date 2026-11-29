@@ -19,7 +19,7 @@ from apps.inthub_api.product_deletion import ProductDeletionClient, subject_for_
 from apps.inthub_api.tenon import TenonOIDCClient
 from apps.inthub_api.http_auth import HttpAuth
 from apps.inthub_api.http_base import HttpBase
-from apps.inthub_api.http_common import ACCOUNT_SESSION_TTL_SECONDS, AUTH_BODY_LIMIT, DEFAULT_MAX_BODY_BYTES, IntHubHTTPServer, LOGGER, LOOPBACK_HOSTS, OAUTH_STATE_TTL_SECONDS, QUIET_PATHS, STATIC_DIR, TEAM_ACTIONS, VISITOR_READS, _RateLimiter, _env_flag, _env_or_file, _json_error, _json_success, _normalize_origins
+from apps.inthub_api.http_common import ACCOUNT_SESSION_TTL_SECONDS, AUTH_BODY_LIMIT, DEFAULT_MAX_BODY_BYTES, IntHubHTTPServer, LOGGER, LOOPBACK_HOSTS, OAUTH_STATE_TTL_SECONDS, QUIET_PATHS, STATIC_DIR, TEAM_ACTIONS, VISITOR_READS, _RateLimiter, _env_flag, _env_or_file, _json_success, _normalize_origins
 from apps.inthub_api.http_routes import HttpRoutes
 
 
@@ -192,8 +192,8 @@ def make_handler(
             except APIError as exc:
                 self._handle_api_error(exc)
             except Exception:  # pragma: no cover - defensive fallback
-                LOGGER.exception("Unhandled IntHub POST error")
-                self._send_json(500, _json_error("INTERNAL_ERROR", "Unhandled server error."))
+                LOGGER.exception("Unhandled IntHub POST error %s", self.request_id)
+                self._send_problem(500, "INTERNAL_ERROR", "Unhandled server error.")
 
         def do_GET(self):
             parsed = urlparse(self.path)
@@ -249,7 +249,7 @@ def make_handler(
             except APIError as exc:
                 self._handle_api_error(exc)
             except Exception:  # pragma: no cover - defensive fallback
-                LOGGER.exception("Unhandled IntHub GET error")
+                LOGGER.exception("Unhandled IntHub GET error %s", self.request_id)
                 self._send_internal_error(parsed.path)
 
         def do_HEAD(self):
@@ -272,10 +272,10 @@ def make_handler(
                 self._handle_api_error(exc)
 
         def do_TRACE(self):
-            self._send_json(405, _json_error("METHOD_NOT_ALLOWED", "TRACE is not allowed."))
+            self._send_problem(405, "METHOD_NOT_ALLOWED", "TRACE is not allowed.")
 
         def _method_not_allowed(self):
-            self._send_json(405, _json_error("METHOD_NOT_ALLOWED", f"{self.command} is not supported."), {"Allow": "GET, HEAD, POST, OPTIONS"})
+            self._send_problem(405, "METHOD_NOT_ALLOWED", f"{self.command} is not supported.", extra_headers={"Allow": "GET, HEAD, POST, OPTIONS"})
 
         do_PUT = do_PATCH = do_DELETE = _method_not_allowed
 
@@ -285,6 +285,7 @@ def make_handler(
 
         def parse_request(self):
             self._started = time.monotonic()
+            self._request_id = None
             return super().parse_request()
 
         def log_request(self, code="-", size="-"):
@@ -292,7 +293,7 @@ def make_handler(
             path = urlparse(self.path).path
             if path not in QUIET_PATHS:
                 elapsed = (time.monotonic() - getattr(self, "_started", time.monotonic())) * 1000
-                LOGGER.info("%s %s %s %.0fms", self.command, path, code, elapsed)
+                LOGGER.info("%s %s %s %.0fms %s", self.command, path, code, elapsed, self.request_id)
 
         def log_message(self, _format, *_args):
             return

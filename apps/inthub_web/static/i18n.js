@@ -76,7 +76,7 @@ window.IntHubI18n = (() => {
     "Failed to initialize.": "初始化失败。", "Unavailable": "不可用", "Unavailable (unpackaged source)": "不可用（未安装的源码）",
     "IntHub returned an invalid response.": "IntHub 返回了无效响应。", "Request failed": "请求失败", "Tenon sign-in was cancelled.": "已取消 Tenon 登录。",
     "That sign-in attempt expired. Please try again.": "登录请求已失效，请重试。", "Tenon sign-in could not be completed. Please try again.": "未能完成 Tenon 登录，请重试。", "Sign-in could not be completed.": "未能完成登录。",
-    "Sign in again to continue.": "请重新登录后继续。", "Could not load data. Try again.": "无法加载数据，请重试。", "Permission denied.": "没有操作权限。", "Object no longer exists.": "对象已不存在。",
+    "Sign in again to continue.": "请重新登录后继续。", "Could not load data. Try again.": "无法加载数据，请重试。", "Error ID: {id}": "错误编号：{id}", "Permission denied.": "没有操作权限。", "Object no longer exists.": "对象已不存在。",
     "Login request timed out. Try again.": "登录请求超时，请重试。", "Could not prepare Tenon sign-in. Try again.": "无法准备 Tenon 登录，请重试。", "Retry": "重试", "Return to IntHub": "返回 IntHub",
     "Showcase": "示例项目", "IntHub · A cloud platform for Intent hosting and collaborative development": "IntHub · 云端 Intent 托管与协作开发平台", "See Intent's own history": "查看 Intent 自己的历史", "Switch language": "切换语言", "Explanation": "说明", "No repository access is requested. Tenon manages identity; IntHub keeps its own 30-day session.": "无需仓库权限。Tenon 管理身份，IntHub 保持独立的30天会话。",
     "Search matches goals, checkpoints and decisions within the selected project. Cmd/Ctrl+K opens search.": "搜索当前项目中的目标、检查点和决策。Cmd/Ctrl+K 可打开搜索。",

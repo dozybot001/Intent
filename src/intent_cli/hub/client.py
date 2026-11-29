@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import socket
 import urllib.error
 import urllib.parse
@@ -25,6 +26,18 @@ ACCESS_ERRORS = {"PERMISSION_DENIED", "TEAM_NOT_FOUND", "QUOTA_EXCEEDED", "RATE_
                  "NON_FAST_FORWARD", "NOT_LINKED", "REMOTE_CHANGED"}
 NEXT_STEPS = {"NON_FAST_FORWARD": "Run `itt pull`, then push.", "INCOMPLETE_HISTORY": "Run `itt push` again.",
               "NOT_LINKED": "Run `itt hub link`, then push."}
+
+
+REQUEST_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
+def _request_id(response, headers):
+    """The ID IntHub gave a failed request, from the problem body or the response header."""
+    for candidate in (response.get("requestId") if isinstance(response, dict) else None,
+                      headers.get("X-Request-Id") if headers is not None else None):
+        if isinstance(candidate, str) and REQUEST_ID.fullmatch(candidate):
+            return candidate
+    return None
 
 
 class _NoAPIRedirects(urllib.request.HTTPRedirectHandler):
@@ -162,7 +175,7 @@ def http_json(
 
     method = method.upper()
     # The hub tells CLI versions apart by this, for instance to ask an old one to upgrade.
-    headers = {"Accept": "application/json", "User-Agent": f"intent-cli/{__version__}"}
+    headers = {"Accept": "application/json, application/problem+json", "User-Agent": f"intent-cli/{__version__}"}
     data = None
     if payload is not None:
         data = json.dumps(payload).encode("utf-8")
@@ -189,6 +202,8 @@ def http_json(
             except (OSError, http.client.HTTPException):
                 raw_bytes = b""
             response = _decode_error_response(raw_bytes) if raw_bytes else {}
+            request_id = _request_id(response, exc.headers)
+            found = {"request_id": request_id} if request_id else {}
             if exc.code == 401:
                 origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(url))
                 # The hosted IntHub needs no --api-base-url in login hints.
@@ -196,7 +211,7 @@ def http_json(
                 error(
                     "AUTH_REQUIRED",
                     f"{origin} did not accept the access token." if token else f"Sign in to {origin} first.",
-                    details={"url": url, "status": exc.code},
+                    details={"url": url, "status": exc.code, **found},
                     suggested_fix=f"Run {login} in your terminal and approve the code in the browser.",
                 )
             server_error = response.get("error") if isinstance(response, dict) else None
@@ -210,8 +225,12 @@ def http_json(
                     "status": exc.code,
                     "attempts": attempt,
                     "response": response,
+                    **found,
                 },
-                suggested_fix=NEXT_STEPS.get(code),
+                # A failure on IntHub's side: the ID lets its operator find the request.
+                suggested_fix=NEXT_STEPS.get(code) or (
+                    f"Try again later. If it keeps failing, report it with request ID {request_id}."
+                    if exc.code >= 500 and request_id else None),
             )
         except urllib.error.URLError as exc:
             if attempt < attempts:

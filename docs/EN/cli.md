@@ -430,7 +430,7 @@ While recording is on but the hooks have never run, `status` adds a warning and 
 | `PULL_APPLY_FAILED` | Recovering a pull interrupted before 8.1 failed; `details.committed` reports whether it reached the committed state, and `details.recovery_required` whether recovery must run again |
 | `NETWORK_ERROR` | IntHub could not be reached |
 | `NETWORK_TIMEOUT` | IntHub did not answer within the bounded request timeout; mutation completion may be unknown |
-| `SERVER_ERROR` | IntHub returned an error or invalid JSON |
+| `SERVER_ERROR` | IntHub returned an error or invalid JSON. `details.request_id` is the ID IntHub gave the request, when it sent one; quote it when you report a failure |
 
 ## Operational Notes
 

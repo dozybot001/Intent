@@ -7,6 +7,7 @@ const teamCases = require('./teams.cjs');
 const homeAndVisitorCases = require('./home-and-visitors.cjs');
 const inviteCases = require('./invites.cjs');
 const historyCases = require('./history.cjs');
+const errorCases = require('./errors.cjs');
 const redirectCase = require('./redirect.cjs');
 
 (async () => {
@@ -18,6 +19,7 @@ const redirectCase = require('./redirect.cjs');
   await homeAndVisitorCases();
   await inviteCases();
   await historyCases();
+  await errorCases();
   await redirectCase('https://account.tenonai.cn/api/auth/oauth2/authorize?state=fresh');
   await redirectCase('https://evil.example/authorize');
   await redirectCase('', true);

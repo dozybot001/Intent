@@ -93,7 +93,8 @@ function setStatus(msg, isError = false) {
   el.statusLine.classList.toggle("is-error", isError);
   el.statusLine.classList.add("is-visible");
   window.clearTimeout(setStatus._timer);
+  // An error that names its ID stays long enough to copy it.
   setStatus._timer = window.setTimeout(() => {
     el.statusLine.classList.remove("is-visible");
-  }, isError ? 6000 : 2600);
+  }, !isError ? 2600 : /\breq_[0-9a-f]+\b/.test(msg) ? 20000 : 6000);
 }

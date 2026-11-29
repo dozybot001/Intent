@@ -368,3 +368,40 @@ def test_a_refused_connection_says_what_to_do_next(capsys):
     output = json.loads(capsys.readouterr().out)
     assert output["error"]["code"] == "NETWORK_ERROR" and "Nothing is answering" in output["error"]["message"]
     assert "itt hub start" in output["error"]["suggested_fix"] and "operation ID" not in output["error"]["suggested_fix"]
+
+
+@pytest.mark.parametrize("raw, headers, expected", [
+    (b'{"ok":false,"requestId":"req_0123456789abcdef","error":{"code":"INTERNAL_ERROR","message":"Unhandled server error."}}', {}, "req_0123456789abcdef"),
+    (b"<html>bad gateway</html>", {"X-Request-Id": "req_fedcba9876543210"}, "req_fedcba9876543210"),
+    (b'{"requestId":"not an id\\n"}', {}, None),
+])
+def test_a_failed_request_reports_the_id_inthub_gave_it(monkeypatch, capsys, raw, headers, expected):
+    url = "https://inthub.example/api/v2/history"
+
+    def fail_request(_request, timeout):
+        raise HTTPError(url, 500, "Internal Server Error", headers, io.BytesIO(raw))
+
+    monkeypatch.setattr(client, "_open_request", fail_request)
+    with pytest.raises(SystemExit):
+        client.http_json("GET", url, attempts=1)
+    failure = json.loads(capsys.readouterr().out)["error"]
+    assert failure["details"].get("request_id") == expected
+    if expected:
+        assert expected in failure["suggested_fix"]
+    else:
+        assert "suggested_fix" not in failure
+
+
+def test_a_refusal_keeps_its_own_next_step_and_still_carries_the_id(monkeypatch, capsys):
+    url = "https://inthub.example/api/v3/refs"
+    raw = b'{"requestId":"req_0123456789abcdef","error":{"code":"NON_FAST_FORWARD","message":"main moved."}}'
+
+    def fail_request(_request, timeout):
+        raise HTTPError(url, 409, "Conflict", {}, io.BytesIO(raw))
+
+    monkeypatch.setattr(client, "_open_request", fail_request)
+    with pytest.raises(SystemExit):
+        client.http_json("POST", url, payload={}, attempts=1)
+    failure = json.loads(capsys.readouterr().out)["error"]
+    assert failure["code"] == "NON_FAST_FORWARD" and failure["suggested_fix"] == "Run `itt pull`, then push."
+    assert failure["details"]["request_id"] == "req_0123456789abcdef"

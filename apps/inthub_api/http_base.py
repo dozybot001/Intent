@@ -7,11 +7,19 @@ from urllib.parse import quote, urlparse
 
 from apps.inthub_api.common import APIError
 from apps.inthub_web import BUNDLES, bundle, product_version
-from apps.inthub_api.http_common import WEB_ROUTES, _json_error
+from apps.inthub_api.http_common import WEB_ROUTES
+from apps.inthub_api.problems import PROBLEM_MEDIA_TYPE, new_request_id, problem
 
 
 class HttpBase:
-    def _send_json(self, status, payload, extra_headers=None, compact=False):
+    @property
+    def request_id(self):
+        # One per request: parse_request clears it, so a kept-alive connection gets a new one each time.
+        if not getattr(self, "_request_id", None):
+            self._request_id = new_request_id()
+        return self._request_id
+
+    def _send_json(self, status, payload, extra_headers=None, compact=False, content_type="application/json; charset=utf-8"):
         options = (
             {"ensure_ascii": False, "separators": (",", ":")}
             if compact
@@ -21,10 +29,13 @@ class HttpBase:
         self._send_bytes(
             status,
             body,
-            "application/json; charset=utf-8",
+            content_type,
             extra_headers=extra_headers,
             cache_control="no-store",
         )
+
+    def _send_problem(self, status, code, message, details=None, extra_headers=None):
+        self._send_json(status, problem(status, code, message, self.request_id, details), extra_headers, content_type=PROBLEM_MEDIA_TYPE)
 
     def _send_bytes(
         self,
@@ -38,6 +49,8 @@ class HttpBase:
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", cache_control)
+        # The same ID is in the request log, so a reported failure can be found there.
+        self.send_header("X-Request-Id", self.request_id)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -98,6 +111,8 @@ class HttpBase:
         # Asset URLs carry the release, so a new one reaches every browser at once.
         if path.suffix in {".html", ".css"}:
             body = body.replace(b"__REV__", quote(product_version()).encode("ascii"))
+        if path.name == "500.html":
+            body = body.replace(b"__REQUEST_ID__", self.request_id.encode("ascii"))
         content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
         if content_type.startswith("text/") or content_type in {
             "application/javascript",
@@ -113,7 +128,7 @@ class HttpBase:
         if self.hub.serve_web and not path.startswith("/api/") and page.is_file():
             self._send_file(page, status=500)
             return
-        self._send_json(500, _json_error("INTERNAL_ERROR", "Unhandled server error."))
+        self._send_problem(500, "INTERNAL_ERROR", "Unhandled server error.")
 
     def _serve_index(self):
         self._send_file(self.hub.root / "index.html")

@@ -430,7 +430,7 @@ stateDiagram-v2
 | `PULL_APPLY_FAILED` | 恢复 8.1 之前被中断的 pull 失败；`details.committed` 表示是否已到达 committed 状态，`details.recovery_required` 表示是否还需再次恢复 |
 | `NETWORK_ERROR` | 无法连接 IntHub |
 | `NETWORK_TIMEOUT` | IntHub 未在有界请求时间内响应；变更是否完成可能未知 |
-| `SERVER_ERROR` | IntHub 返回错误或非法 JSON |
+| `SERVER_ERROR` | IntHub 返回错误或非法 JSON。IntHub 给了请求编号时，`details.request_id` 就是这个编号，报告故障时带上它 |
 
 ## 运行约束
 

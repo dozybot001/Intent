@@ -11,7 +11,7 @@ from apps.inthub_api.projects import delete_project, export_project, rename_proj
 from apps.inthub_api.queries import SNAP_PAGE_MAX, get_decision_detail, get_intent_detail, get_snap_detail, list_projects, project_handoff, project_home, project_overview, project_snaps, search_project
 from apps.inthub_api.revisions import project_revisions, revision_detail
 from apps.inthub_api.teams import list_teams, preview_invite, team_detail
-from apps.inthub_api.http_common import AUTH_BODY_LIMIT, REVISION_PAGE_MAX, _json_error, _json_success, _query_int
+from apps.inthub_api.http_common import AUTH_BODY_LIMIT, REVISION_PAGE_MAX, _json_success, _query_int
 
 
 class HttpRoutes:
@@ -38,11 +38,7 @@ class HttpRoutes:
 
     def _handle_api_error(self, exc):
         headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
-        self._send_json(
-            exc.status,
-            _json_error(exc.code, exc.message, exc.details),
-            headers,
-        )
+        self._send_problem(exc.status, exc.code, exc.message, exc.details, headers)
 
     def _route_post(self, path, account_id=None):
         # Match the route before reading any body.

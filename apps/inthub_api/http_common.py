@@ -69,17 +69,6 @@ def _login_error_return(return_to, code):
     return urlunparse(target._replace(query=urlencode(query)))
 
 
-def _json_error(code, message, details=None):
-    return {
-        "ok": False,
-        "error": {
-            "code": code,
-            "message": message,
-            "details": details or {},
-        },
-    }
-
-
 def _env_flag(name, default=False):
     raw = os.getenv(name)
     if raw is None:
