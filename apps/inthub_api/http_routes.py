@@ -38,6 +38,9 @@ class HttpRoutes:
 
     def _handle_api_error(self, exc):
         headers = {"WWW-Authenticate": "Bearer"} if exc.status == 401 else None
+        if exc.status == 429:
+            # Where no limiter gave the time, a minute: every window here is that long.
+            headers = {"Retry-After": str(exc.details.get("retry_after") or 60)}
         self._send_problem(exc.status, exc.code, exc.message, exc.details, headers)
 
     def _route_post(self, path, account_id=None):

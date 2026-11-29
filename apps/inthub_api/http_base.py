@@ -7,7 +7,7 @@ from urllib.parse import quote, urlparse
 
 from apps.inthub_api.common import APIError
 from apps.inthub_web import BUNDLES, bundle, product_version
-from apps.inthub_api.http_common import WEB_ROUTES
+from apps.inthub_api.http_common import WEB_ROUTES, _require_rate
 from apps.inthub_api.problems import PROBLEM_MEDIA_TYPE, new_request_id, problem
 
 
@@ -246,5 +246,5 @@ class HttpBase:
         return payload
 
     def _check_rate(self):
-        if self.hub.auth_required and not self.hub.api_limiter.allow(self._client_address()):
-            raise APIError("RATE_LIMITED", "Too many requests. Wait a minute and try again.", 429)
+        if self.hub.auth_required:
+            _require_rate(self.hub.api_limiter, self._client_address())

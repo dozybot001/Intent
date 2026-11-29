@@ -55,6 +55,11 @@ async function fetchJson(url, { gate = true, ...options } = {}) {
     let message = t(r.status === 401 ? "Sign in again to continue." : r.status === 403 ? "Permission denied." : r.status === 404 ? "Object no longer exists." : "Could not load data. Try again.");
     // A failure on IntHub's side may need support, so it names the ID to quote.
     if (r.status >= 500 && requestId) message += " " + t("Error ID: {id}", {id: requestId});
+    if (r.status === 429) {
+      // Asking again at once would only be refused again, so say how long to wait.
+      const seconds = Number(p?.error?.details?.retry_after);
+      message = seconds >= 2 ? t("Too many requests. Try again in {seconds} seconds.", {seconds}) : t("Too many requests. Try again in a moment.");
+    }
     const error = new ApiRequestError(message, r.status, p?.error?.code, p?.error?.message || "", requestId);
     error.details = p?.error?.details;
     if (r.status === 401 && gate && state.config?.authRequired) showAuthGate();

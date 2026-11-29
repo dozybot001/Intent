@@ -19,7 +19,7 @@ from apps.inthub_api.product_deletion import ProductDeletionClient, subject_for_
 from apps.inthub_api.tenon import TenonOIDCClient
 from apps.inthub_api.http_auth import HttpAuth
 from apps.inthub_api.http_base import HttpBase
-from apps.inthub_api.http_common import ACCOUNT_SESSION_TTL_SECONDS, AUTH_BODY_LIMIT, DEFAULT_MAX_BODY_BYTES, IntHubHTTPServer, LOGGER, LOOPBACK_HOSTS, OAUTH_STATE_TTL_SECONDS, QUIET_PATHS, STATIC_DIR, TEAM_ACTIONS, VISITOR_READS, _RateLimiter, _env_flag, _env_or_file, _json_success, _normalize_origins
+from apps.inthub_api.http_common import ACCOUNT_SESSION_TTL_SECONDS, AUTH_BODY_LIMIT, DEFAULT_MAX_BODY_BYTES, IntHubHTTPServer, LOGGER, LOOPBACK_HOSTS, OAUTH_STATE_TTL_SECONDS, QUIET_PATHS, STATIC_DIR, TEAM_ACTIONS, VISITOR_READS, _RateLimiter, _env_flag, _env_or_file, _json_success, _normalize_origins, _require_rate
 from apps.inthub_api.http_routes import HttpRoutes
 
 
@@ -129,8 +129,7 @@ def make_handler(
                     # Server-to-server from Tenon: browsers always send Origin.
                     if self.headers.get("Origin") or not self.hub.product_deletion:
                         raise APIError("DELETION_AUTHORIZATION_REQUIRED", "Use Tenon's product deletion flow.", 403)
-                    if not self.hub.deletion_limiter.allow(self._client_address()):
-                        raise APIError("RATE_LIMITED", "Too many requests. Wait a minute and try again.", 429)
+                    _require_rate(self.hub.deletion_limiter, self._client_address())
                     payload = self._read_json_body(limit=AUTH_BODY_LIMIT, require_json=False)
                     self._send_json(200, self.hub.product_deletion.execute(self.hub.db_path, payload))
                     return
@@ -237,8 +236,7 @@ def make_handler(
                     if viewer == VISITOR:
                         if not VISITOR_READS.fullmatch(parsed.path):
                             raise APIError("AUTH_REQUIRED", "Sign in or provide a valid IntHub account access token.", status=401)
-                        if not self.hub.visitor_limiter.allow(self._client_address()):
-                            raise APIError("RATE_LIMITED", "Too many requests. Wait a minute and try again.", 429)
+                        _require_rate(self.hub.visitor_limiter, self._client_address())
                     self._route_get(parsed.path, parse_qs(parsed.query), account_id=viewer)
                     return
 

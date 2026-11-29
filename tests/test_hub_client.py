@@ -405,3 +405,46 @@ def test_a_refusal_keeps_its_own_next_step_and_still_carries_the_id(monkeypatch,
     failure = json.loads(capsys.readouterr().out)["error"]
     assert failure["code"] == "NON_FAST_FORWARD" and failure["suggested_fix"] == "Run `itt pull`, then push."
     assert failure["details"]["request_id"] == "req_0123456789abcdef"
+
+
+def _rate_limited(url, headers):
+    raw = b'{"ok":false,"error":{"code":"RATE_LIMITED","message":"Too many requests. Wait a minute and try again."}}'
+    return HTTPError(url, 429, "Too Many Requests", headers, io.BytesIO(raw))
+
+
+def test_a_short_retry_after_is_waited_out_and_the_request_sent_again(monkeypatch):
+    url, calls, waits = "https://inthub.example/api/v1/projects", [], []
+
+    @contextmanager
+    def open_request(request, timeout):
+        calls.append(request)
+        if len(calls) == 1:
+            raise _rate_limited(url, {"Retry-After": "2"})
+        yield io.BytesIO(b'{"ok":true,"result":{"projects":[]}}')
+
+    monkeypatch.setattr(client, "_open_request", open_request)
+    monkeypatch.setattr(client.time, "sleep", waits.append)
+    assert client.http_json("GET", url, attempts=3) == {"projects": []}
+    assert len(calls) == 2 and waits == [2]
+
+
+@pytest.mark.parametrize("headers, sent, expected", [
+    ({"Retry-After": "42"}, 1, 42),  # too long to sit through: reported at once
+    ({}, 3, None),  # a hub that names no time is retried as before
+    ({"Retry-After": "Wed, 21 Oct 2026 07:28:00 GMT"}, 3, None),
+])
+def test_a_rate_limit_reports_how_long_to_wait(monkeypatch, capsys, headers, sent, expected):
+    url, calls = "https://inthub.example/api/v1/projects", []
+
+    def fail_request(request, timeout):
+        calls.append(request)
+        raise _rate_limited(url, headers)
+
+    monkeypatch.setattr(client, "_open_request", fail_request)
+    monkeypatch.setattr(client.time, "sleep", lambda seconds: None)
+    with pytest.raises(SystemExit):
+        client.http_json("GET", url, attempts=3)
+    failure = json.loads(capsys.readouterr().out)["error"]
+    assert failure["code"] == "RATE_LIMITED" and len(calls) == sent
+    assert failure["details"].get("retry_after") == expected
+    assert failure.get("suggested_fix") == ("Wait 42 seconds, then run the command again." if expected else None)

@@ -426,7 +426,7 @@ stateDiagram-v2
 | `HISTORY_CONFLICT` | 推送会从 `main` 删除内容或重开已结束的对象。按 `main` 的状态结束它，再推送 |
 | `SNAPSHOT_NOT_FOUND` | 远端没有这个项目或分支的历史 |
 | `TOKEN_ENDPOINT_MISMATCH` | `--token` 或 `INTHUB_TOKEN` 会发到你没有指定的地址 |
-| `RATE_LIMITED` | 请求过多，请等一分钟 |
+| `RATE_LIMITED` | 请求过多。IntHub 给了等待时间时，`details.retry_after` 是要等的秒数。不超过 5 秒的 `itt` 会等完再发一次，更长的立即报告 |
 | `PULL_APPLY_FAILED` | 恢复 8.1 之前被中断的 pull 失败；`details.committed` 表示是否已到达 committed 状态，`details.recovery_required` 表示是否还需再次恢复 |
 | `NETWORK_ERROR` | 无法连接 IntHub |
 | `NETWORK_TIMEOUT` | IntHub 未在有界请求时间内响应；变更是否完成可能未知 |

@@ -426,7 +426,7 @@ While recording is on but the hooks have never run, `status` adds a warning and 
 | `HISTORY_CONFLICT` | A push would remove something from `main` or reopen a finished object. Finish it the way `main` has it, then push |
 | `SNAPSHOT_NOT_FOUND` | The remote has no history for this project or branch |
 | `TOKEN_ENDPOINT_MISMATCH` | `--token` or `INTHUB_TOKEN` would go to an endpoint you did not name |
-| `RATE_LIMITED` | Too many requests. Wait a minute |
+| `RATE_LIMITED` | Too many requests. `details.retry_after` is the number of seconds IntHub asked for, when it named one. `itt` sits out a wait of up to 5 seconds and sends the request again; a longer one it reports at once |
 | `PULL_APPLY_FAILED` | Recovering a pull interrupted before 8.1 failed; `details.committed` reports whether it reached the committed state, and `details.recovery_required` whether recovery must run again |
 | `NETWORK_ERROR` | IntHub could not be reached |
 | `NETWORK_TIMEOUT` | IntHub did not answer within the bounded request timeout; mutation completion may be unknown |

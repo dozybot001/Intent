@@ -8,7 +8,7 @@ from apps.inthub_api.auth import account_for_access_token, create_account_access
 from apps.inthub_api.common import APIError
 from apps.inthub_api.device import decide_device_login, describe_device_login, poll_device_login, start_device_login
 from apps.inthub_api.tenon import account_for_identity, account_for_session, consume_attempt, create_attempt, create_session, issuer_hosts
-from apps.inthub_api.http_common import AUTH_BODY_LIMIT, LOGGER, OAUTH_STATE_COOKIE, SESSION_COOKIE, _json_success, _login_error_return
+from apps.inthub_api.http_common import AUTH_BODY_LIMIT, LOGGER, OAUTH_STATE_COOKIE, SESSION_COOKIE, _json_success, _login_error_return, _require_rate
 
 
 class HttpAuth:
@@ -147,8 +147,7 @@ class HttpAuth:
             raise APIError("OBJECT_NOT_FOUND", "A hub without accounts has no sign-in.", 404)
         starting = path.endswith("/start")
         limiter = self.hub.device_start_limiter if starting else self.hub.device_poll_limiter
-        if not limiter.allow(self._client_address()):
-            raise APIError("RATE_LIMITED", "Too many requests. Wait a minute and try again.", 429)
+        _require_rate(limiter, self._client_address())
         body = self._read_json_body(limit=AUTH_BODY_LIMIT)
         result = start_device_login(self.hub.db_path, body.get("name")) if starting else poll_device_login(self.hub.db_path, body.get("device_code"))
         self._send_json(200, _json_success(result))
@@ -157,8 +156,7 @@ class HttpAuth:
         if not self.hub.auth_required:
             raise APIError("OBJECT_NOT_FOUND", "A hub without accounts has no sign-in.", 404)
         account_id, body = self._browser_action()
-        if not self.hub.device_code_limiter.allow(account_id):
-            raise APIError("RATE_LIMITED", "Too many attempts. Wait a minute and try again.", 429)
+        _require_rate(self.hub.device_code_limiter, account_id, "Too many attempts. Wait a minute and try again.")
         result = (describe_device_login(self.hub.db_path, body.get("code")) if path.endswith("/lookup")
                   else decide_device_login(self.hub.db_path, body.get("code"), body.get("approve"), account_id))
         self._send_json(200, _json_success(result))
@@ -181,8 +179,7 @@ class HttpAuth:
         self._check_origin()
         if self.headers.get("Sec-Fetch-Site") == "cross-site":
             raise APIError("ORIGIN_DENIED", "Start sign-in from IntHub.", 403)
-        if not self.hub.sign_in_limiter.allow(self._client_address()):
-            raise APIError("RATE_LIMITED", "Too many sign-in attempts. Wait a minute and try again.", 429)
+        _require_rate(self.hub.sign_in_limiter, self._client_address(), "Too many sign-in attempts. Wait a minute and try again.")
         if not self.hub.tenon_configured or self.hub.provider_client is None:
             raise APIError("AUTH_FLOW_UNAVAILABLE", "Tenon sign-in is not configured.", 404)
         attempt = create_attempt(

@@ -4,6 +4,7 @@ import http.client
 import json
 import re
 import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -29,6 +30,13 @@ NEXT_STEPS = {"NON_FAST_FORWARD": "Run `itt pull`, then push.", "INCOMPLETE_HIST
 
 
 REQUEST_ID = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+LONGEST_RETRY_WAIT_SECONDS = 5
+
+
+def _retry_after(headers):
+    """Seconds a rate-limited hub asked for. The date form of Retry-After is not read."""
+    value = (headers.get("Retry-After") or "").strip() if headers is not None else ""
+    return int(value) if value.isascii() and value.isdigit() and len(value) <= 5 else None
 
 
 def _request_id(response, headers):
@@ -193,7 +201,10 @@ def http_json(
             body = _decode_response(raw_bytes, url)
             break
         except urllib.error.HTTPError as exc:
-            if exc.code in RETRYABLE_HTTP_STATUSES and attempt < attempts:
+            wait = _retry_after(exc.headers) if exc.code == 429 else None
+            # A long wait is the user's to decide; retrying at once would only use up the limit.
+            if exc.code in RETRYABLE_HTTP_STATUSES and attempt < attempts and (wait is None or wait <= LONGEST_RETRY_WAIT_SECONDS):
+                time.sleep(wait or 0)
                 continue
             if exc.code == 404 and missing_ok:
                 return None
@@ -204,6 +215,8 @@ def http_json(
             response = _decode_error_response(raw_bytes) if raw_bytes else {}
             request_id = _request_id(response, exc.headers)
             found = {"request_id": request_id} if request_id else {}
+            if wait is not None:
+                found["retry_after"] = wait
             if exc.code == 401:
                 origin = "{0.scheme}://{0.netloc}".format(urllib.parse.urlsplit(url))
                 # The hosted IntHub needs no --api-base-url in login hints.
@@ -230,7 +243,8 @@ def http_json(
                 # A failure on IntHub's side: the ID lets its operator find the request.
                 suggested_fix=NEXT_STEPS.get(code) or (
                     f"Try again later. If it keeps failing, report it with request ID {request_id}."
-                    if exc.code >= 500 and request_id else None),
+                    if exc.code >= 500 and request_id
+                    else f"Wait {wait} seconds, then run the command again." if wait else None),
             )
         except urllib.error.URLError as exc:
             if attempt < attempts:

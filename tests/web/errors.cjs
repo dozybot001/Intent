@@ -32,6 +32,12 @@ async function errorCases() {
     assert.equal(missing.message, '对象已不存在。');
     assert.equal(missing.requestId, 'req_fedcba9876543210');
 
+    // A rate limit says how long to wait; an older hub names no time.
+    answer(429, {ok: false, requestId: 'req_0123456789abcdef', error: {code: 'RATE_LIMITED', message: 'x', details: {retry_after: 42}}});
+    assert.equal((await failure()).message, '请求太频繁，请在 42 秒后重试。');
+    answer(429, {ok: false, error: {code: 'RATE_LIMITED', message: 'x', details: {}}});
+    assert.equal((await failure()).message, '请求太频繁，请稍后重试。');
+
     // An older hub sends no ID.
     answer(500, {ok: false, error: {code: 'INTERNAL_ERROR', message: 'x'}});
     const old = await failure();
@@ -43,7 +49,7 @@ async function errorCases() {
     window.setTimeout = savedTimeout;
     state.config = savedConfig;
   })()`, context);
-  console.log('Error ID in failures, hold time and older hub tests passed.');
+  console.log('Error ID in failures, hold time, rate limit wait and older hub tests passed.');
 }
 
 module.exports = errorCases;

@@ -1,6 +1,7 @@
 """Constants and small helpers the HTTP layers share."""
 
 import logging
+import math
 import os
 import re
 import threading
@@ -95,18 +96,28 @@ class _RateLimiter:
         self.hits = {}
         self.lock = threading.Lock()
 
-    def allow(self, key):
+    def wait(self, key):
+        """Count one request: 0 when it may go ahead, else the seconds until the next one may."""
         now = time.monotonic()
         with self.lock:
             recent = self.hits.setdefault(key, deque())
             while recent and now - recent[0] > self.window:
                 recent.popleft()
             if len(recent) >= self.limit:
-                return False
+                return max(1, math.ceil(self.window - (now - recent[0])))
             recent.append(now)
             if len(self.hits) > 10000:
                 self.hits = {key: recent}
-            return True
+            return 0
+
+    def allow(self, key):
+        return self.wait(key) == 0
+
+
+def _require_rate(limiter, key, message="Too many requests. Wait a minute and try again."):
+    wait = limiter.wait(key)
+    if wait:
+        raise APIError("RATE_LIMITED", message, 429, {"retry_after": wait})
 
 
 class IntHubHTTPServer(ThreadingHTTPServer):

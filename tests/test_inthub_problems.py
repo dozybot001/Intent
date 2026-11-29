@@ -6,6 +6,7 @@ import threading
 from contextlib import contextmanager
 from http.server import ThreadingHTTPServer
 
+from apps.inthub_api import http_common
 from apps.inthub_api.problems import problem_type
 from apps.inthub_api.server import make_handler
 from tests.test_inthub_api_server import FakeTenonOIDCClient
@@ -73,3 +74,30 @@ def test_refusals_keep_their_headers(tmp_path):
         status, headers, raw = _ask(connection, "DELETE", "/api/v1/projects")
         assert status == 405 and headers["Allow"] == "GET, HEAD, POST, OPTIONS"
         assert json.loads(raw)["type"] == problem_type("METHOD_NOT_ALLOWED")
+
+
+def test_a_rate_limit_says_how_long_to_wait(tmp_path):
+    signed_in_only = {"tenon_client_id": "test", "tenon_client_secret": "test", "oauth_client": FakeTenonOIDCClient(),
+                      "public_api_base_url": "https://inthub.example"}
+    start = {"body": "{}", "headers": {"Content-Type": "application/json"}}
+    with _hub(tmp_path, **signed_in_only) as connection:
+        assert [_ask(connection, "POST", "/api/v1/auth/device/start", **start)[0] for _ in range(10)] == [200] * 10
+        status, headers, raw = _ask(connection, "POST", "/api/v1/auth/device/start", **start)
+    body = json.loads(raw)
+    assert status == 429 and body["title"] == "Too many requests" and body["error"]["code"] == "RATE_LIMITED"
+    assert 1 <= int(headers["Retry-After"]) <= 60
+    assert body["error"]["details"] == {"retry_after": int(headers["Retry-After"])}
+
+
+def test_the_wait_runs_to_the_oldest_request_leaving_the_window(monkeypatch):
+    clock = [100.0]
+    monkeypatch.setattr(http_common.time, "monotonic", lambda: clock[0])
+    limiter = http_common._RateLimiter(limit=2, window_seconds=60)
+    assert limiter.wait("a") == 0
+    clock[0] = 130.0
+    assert limiter.wait("a") == 0 and limiter.wait("b") == 0
+    assert limiter.wait("a") == 30 and not limiter.allow("a")
+    clock[0] = 159.5
+    assert limiter.wait("a") == 1
+    clock[0] = 160.5
+    assert limiter.wait("a") == 0 and limiter.wait("a") == 30
