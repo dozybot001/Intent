@@ -61,13 +61,28 @@ function revisionTitle(revision) {
   return revision.merge && revision.title ? revision.title : revisionSummary(revision.summary);
 }
 
+// A row reads by what it was about: the first object it added (or else changed) that main still holds.
+function revisionNamedTitle(revision) {
+  if (revision.merge) return "";
+  const named = (revision.named || []).find((item) => String(item?.what || "").trim());
+  if (!named) return "";
+  const summary = revision.summary || {};
+  const kind = ["intents", "snaps", "decisions"].some((collection) => summary[`${collection}_added`]) ? "added" : "changed";
+  const total = ["intents", "snaps", "decisions"].reduce((sum, collection) => sum + (summary[`${collection}_${kind}`] || 0), 0);
+  const what = String(named.what).replace(/\s+/g, " ").trim();
+  const title = what.length > 90 ? `${what.slice(0, 89)}…` : what;
+  return total > 1 ? t("{title} and {count} more", { title, count: total - 1 }) : title;
+}
+
 function revisionRow(revision, projectId) {
   const who = pushedBy(revision);
+  const named = revisionNamedTitle(revision);
   return `
     <button type="button" class="list-row history-row" data-detail-type="revision" data-remote-id="${esc(remoteId(projectId, revision.revision))}">
       <span class="row-main">
-        <strong class="row-title">${esc(revisionTitle(revision))}</strong>
+        <strong class="row-title">${esc(named || revisionTitle(revision))}</strong>
         <span class="row-byline">
+          ${named ? `<span>${esc(revisionSummary(revision.summary))}</span>` : ""}
           ${who ? `<span>${esc(who)}</span>` : ""}
           <span data-tip="${esc(fmtDate(revision.created_at))}">${esc(relativeDate(revision.created_at))}</span>
           ${revision.parent ? "" : `<span class="chip">${esc(t("First revision"))}</span>`}

@@ -196,7 +196,7 @@ window.IntHubI18n = (() => {
     "No semantic changes": "没有语义变化", "No revisions yet.": "还没有修订。",
     "A push brings its revisions here: what changed, who made it and when.": "推送会把修订带到这里：改了什么、谁改的、什么时候改的。",
     "Every revision on main, like git log: what it added or changed, who made it and when. Open one to see the objects.": "main 上的每条修订，相当于 git log：新增或变更了什么、谁改的、什么时候改的。打开一条可查看对象。",
-    "Added {added}; changed {changed}": "新增 {added}，变更 {changed}", "Added {items}": "新增 {items}", "Changed {items}": "变更 {items}",
+    "Added {added}; changed {changed}": "新增 {added}，变更 {changed}", "Added {items}": "新增 {items}", "Changed {items}": "变更 {items}", "{title} and {count} more": "{title} 及另外 {count} 项",
     "{count} Intent": "{count} 个意图", "{count} Intents": "{count} 个意图", "{count} Snap": "{count} 个 Snap", "{count} Snaps": "{count} 个 Snap",
     "{count} Decision": "{count} 个决策", "{count} Decisions": "{count} 个决策", ", ": "、", "{items} and {last}": "{items}、{last}",
     "Added Intents": "新增的意图", "Added Snaps": "新增的 Snap", "Added Decisions": "新增的决策", "Changed": "变更",

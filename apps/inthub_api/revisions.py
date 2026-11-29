@@ -1,14 +1,17 @@
 """The project's history: main and what was merged into it, like git log and git show."""
 
+import json
+
 from apps.inthub_api.common import APIError
 from apps.inthub_api.db import connect
 from apps.inthub_api.queries import _project_row, without_email
-from apps.inthub_api.repository import main_history, other_branches, snapshot_at, tip_of_push
+from apps.inthub_api.repository import _entries, _rows, main_history, other_branches, snapshot_at, tip_of_push
 from intent_cli.hub.changes import COLLECTIONS, semantic_changes, summarize
 from intent_cli.identity import FIELD_MAX_CHARS
 from intent_cli.store_schema import SUBDIRS
 
 LIST_LIMIT = 200  # objects shown per list of one revision; the counts stay exact
+NAMED_LIMIT = 3  # objects a row of the list may be titled after
 _OBJECT_FIELDS = ("id", "what", "status", "intent_id", "author", "origin", "git")
 
 
@@ -28,6 +31,38 @@ def _counts(revision):
     if any(counts[f"{collection}_added"] for collection in COLLECTIONS):
         counts.update({f"{collection}_changed": 0 for collection in COLLECTIONS})
     return counts
+
+
+def _named_ids(revision):
+    """The objects a row is titled after, by the same rule as the counts: Intents first, then Decisions, then Snaps."""
+    changes = revision.get("changes")
+    changes = [change for change in changes if isinstance(change, dict)] if isinstance(changes, list) else []
+    order = {collection: index for index, collection in enumerate(("intents", "decisions", "snaps"))}
+    for action in ("added", "changed"):
+        ids = [change["id"] for change in changes if change.get("action") == action and isinstance(change.get("id"), str)
+               and SUBDIRS.get(change["id"].split("-", 1)[0]) in order]
+        if ids:
+            ids = sorted(dict.fromkeys(ids), key=lambda obj_id: order[SUBDIRS[obj_id.split("-", 1)[0]]])
+            return ids[:NAMED_LIMIT]
+    return []
+
+
+def _titles(conn, project_id, tip, revisions, wanted):
+    """Each wanted object's WHAT as main has it now; an object main no longer holds has none."""
+    if not tip or not wanted:
+        return {}
+    entries = _entries(conn, project_id, revisions[tip]["tree"])
+    digests = {obj_id: entries[obj_id] for obj_id in wanted if obj_id in entries}
+    rows = _rows(conn, project_id, "object", set(digests.values()))
+    titles = {}
+    for obj_id, digest in digests.items():
+        try:
+            what = json.loads(rows[digest]["body"]).get("what") if digest in rows else None
+        except (ValueError, AttributeError):
+            what = None
+        if _text(what):
+            titles[obj_id] = _text(what)
+    return titles
 
 
 def _pushers(conn, project_id):
@@ -64,8 +99,14 @@ def project_revisions(db_path, project_id, offset=0, limit=30, account_id=None):
         history, revisions = main_history(conn, project_id)
         pushers = _pushers(conn, project_id)
         branches = other_branches(conn, project_id, revisions)
-    page = history[offset:offset + limit]
-    return {"project_id": project_id, "revisions": [_view(digest, revision, pushers, public) for digest, revision in page],
+        page = history[offset:offset + limit]
+        named = {digest: _named_ids(revision) for digest, revision in page}
+        titles = _titles(conn, project_id, history[0][0] if history else None, revisions,
+                         {obj_id for ids in named.values() for obj_id in ids})
+    views = [{**_view(digest, revision, pushers, public),
+              "named": [{"id": obj_id, **({"what": titles[obj_id]} if obj_id in titles else {})} for obj_id in named[digest]]}
+             for digest, revision in page]
+    return {"project_id": project_id, "revisions": views,
             "branches": branches, "total": len(history), "offset": offset, "limit": limit,
             "has_more": offset + len(page) < len(history)}
 

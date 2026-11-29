@@ -200,6 +200,11 @@ def test_a_push_records_the_declared_pusher_and_the_history_page_reads_it(repo, 
     assert newest["revision"] == second["revision"] and newest["parent"] == first["revision"]
     assert newest["pusher"] == ANA and newest["pushed_by"] is None
     assert newest["summary"]["intents_changed"] == 1 and newest["summary"]["snaps_added"] == 0
+    # A row is titled after what it was about, read from main as it is now.
+    assert newest["named"] == [{"id": "intent-001", "what": "Goal"}]
+    rows = project_revisions(db, project_id)["revisions"]
+    assert rows[1]["named"] == [{"id": "snap-001", "what": "First check"}]
+    assert rows[-1]["named"] == [{"id": "intent-001", "what": "Goal"}]
 
     oldest = project_revisions(db, project_id)["revisions"][-1]
     detail = revision_detail(db, project_id, oldest["revision"])

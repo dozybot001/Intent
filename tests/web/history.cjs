@@ -55,6 +55,17 @@ async function historyCases() {
     assert.ok(page.includes('<span class="row-id">' + hash('c').slice(0, 8) + '</span>'));
     assert.ok(page.includes('id="load-more-history"') && page.includes('加载更多（1）'));
     assert.ok(!page.includes('首条修订'));
+    // A row names what it was about, the count moving to the byline; a deleted object falls back to the count.
+    const named = (extra) => revisionRow(revision('d', '21', hash('c'), {intents_added: 1, snaps_added: 2}, extra), 'p');
+    let row = named({named: [{id: 'intent-002', what: '  Ship   the checkout\\n flow '}, {id: 'snap-004', what: 'Paid'}]});
+    assert.ok(row.includes('<strong class="row-title">Ship the checkout flow 及另外 2 项</strong>'), row);
+    assert.ok(row.includes('<span>新增 1 个意图、2 个 Snap</span>'), row);
+    row = named({named: [{id: 'intent-002'}]});
+    assert.ok(row.includes('<strong class="row-title">新增 1 个意图、2 个 Snap</strong>'), row);
+    row = revisionRow(revision('e', '21', hash('c'), {intents_changed: 1}, {named: [{id: 'intent-002', what: 'Ship'}]}), 'p');
+    assert.ok(row.includes('<strong class="row-title">Ship</strong>') && row.includes('<span>变更 1 个意图</span>'), row);
+    row = revisionRow(revision('f', '21', hash('c'), {}, {merge: true, title: 'Merged origin/main into main', named: [{id: 'intent-002', what: 'Ship'}]}), 'p');
+    assert.ok(row.includes('<strong class="row-title">Merged origin/main into main</strong>'), row);
     await loadHistoryPage();
     page = el.detailContent.innerHTML;
     assert.equal(calls.at(-1), '/api/v1/projects/p/revisions?offset=2&limit=30');
